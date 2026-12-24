@@ -3,6 +3,7 @@ import { isDesktop } from '../desktop/client'
 import BrowserSettings from './BrowserSettings'
 import { EntityStatusButton } from './EntityControls'
 import NewCard from './NewCard'
+import SyncStatus from './SyncStatus'
 
 interface TopbarProps {
   entity: WorkspaceEntity | null
@@ -15,9 +16,9 @@ interface TopbarProps {
 export default function Topbar({ entity, stepIndex, onStep, onHome, reportUrl }: TopbarProps) {
   return (
     <div className="topbar">
-      <nav className="breadcrumb" aria-label="Breadcrumb">
+      <nav className="breadcrumb" aria-label="Kde právě jsi">
         <button className="crumb-link" onClick={onHome}>
-          Workspace
+          Projekty
         </button>
         {entity && (
           <>
@@ -27,7 +28,7 @@ export default function Topbar({ entity, stepIndex, onStep, onHome, reportUrl }:
           </>
         )}
         {!isDesktop && <BrowserSettings />}
-        {isDesktop && <NewCard />}
+        {isDesktop && <><SyncStatus /><NewCard /></>}
       </nav>
 
       {entity && (
@@ -54,7 +55,7 @@ export default function Topbar({ entity, stepIndex, onStep, onHome, reportUrl }:
               href={reportUrl}
               target="_blank"
               rel="noreferrer"
-              title="Open report in a new tab"
+              title="Otevřít v novém okně"
             >
               ↗
             </a>

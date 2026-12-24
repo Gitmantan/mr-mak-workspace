@@ -1,3 +1,4 @@
+import './styles/board.css'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { WorkspaceEntity } from './types'
 import { useWorkspace, archiveCutoff } from './lib/workspace'
@@ -12,6 +13,7 @@ import { contentUrl, isDesktop } from './desktop/client'
 
 const Compare3D = lazy(() => import('./components/Compare3D'))
 const ReportViewer = lazy(() => import('./components/ReportViewer'))
+const ProjectBoard = lazy(() => import('./components/ProjectBoard'))
 const EditableCard = lazy(() => import('./components/EditableCard'))
 
 // Freshly-touched work always burns at the top: sort by `updated` (falls back
@@ -72,7 +74,7 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    document.title = entity ? `Mr. Mak — ${entity.title}` : 'Mr. Mak — Workspace'
+    document.title = entity ? `Mr. Mak — ${entity.title}` : 'Mr. Mak — Pracovní místo'
   }, [entity])
 
   const goHome = useCallback(() => {
@@ -120,7 +122,7 @@ export default function App() {
   const flat = showArchived || searching
   const grouped = new Map<string, WorkspaceEntity[]>()
   for (const e of rest) {
-    const cat = flat ? 'by date' : e.category || 'other'
+    const cat = flat ? 'podle data' : e.category || 'other'
     if (!grouped.has(cat)) grouped.set(cat, [])
     grouped.get(cat)!.push(e)
   }
@@ -147,8 +149,8 @@ export default function App() {
       <button
         className="sidebar-reopen"
         onClick={() => setCollapsed(false)}
-        title="Show menu — press Mr. Mak's nose ( [ )"
-        aria-label="Show menu"
+        title="Zobrazit nabídku projektů"
+        aria-label="Zobrazit nabídku projektů"
       >
         <MakLogo size={38} animated={route.id !== 'my-dream-game'} />
       </button>
@@ -161,13 +163,15 @@ export default function App() {
           onHome={goHome}
           // A compare3d step's "report" is a JSON manifest — opening it raw in a
           // tab helps nobody, so the external link is hidden for those.
-          reportUrl={step?.viewer === 'compare3d' || step?.viewer === 'card' ? null : reportUrl}
+          reportUrl={step?.viewer === 'compare3d' || step?.viewer === 'card' || step?.viewer === 'board' ? null : reportUrl}
         />
 
         <div className="content">
           <ReportBoundary key={reportUrl || 'home'} onHome={goHome}>
-          {entity && reportUrl && step?.viewer === 'card' ? (
-            <Suspense fallback={<div className="report-loading">Opening card…</div>}><EditableCard key={`${entity.id}:${stepIndex}`} url={reportUrl} entityId={entity.id} step={stepIndex} /></Suspense>
+          {entity && step?.viewer === 'board' ? (
+            <Suspense fallback={<div className="report-loading">Otevírám…</div>}><ProjectBoard key={`${entity.id}/${stepIndex}`} entity={entity} stepIndex={stepIndex} /></Suspense>
+          ) : entity && reportUrl && step?.viewer === 'card' ? (
+            <Suspense fallback={<div className="report-loading">Otevírám…</div>}><EditableCard key={`${entity.id}:${stepIndex}`} url={reportUrl} entityId={entity.id} step={stepIndex} /></Suspense>
           ) : entity && reportUrl && step?.viewer === 'compare3d' ? (
             <Suspense fallback={<div className="boot"><MakLogo size={56} animated={false} /></div>}><Compare3D
               key={reportUrl}
@@ -178,7 +182,6 @@ export default function App() {
             <Suspense fallback={<div className="boot"><MakLogo size={56} animated={false} /></div>}><ReportViewer key={reportUrl} url={reportUrl} title={step?.name ?? entity.title} relativePath={`workspace/${entity.folder}/${step?.path}`} /></Suspense>
           ) : (
             <HomeGrid
-              entities={entities}
               pinned={pinned}
               grouped={grouped}
               offline={offline}

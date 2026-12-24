@@ -2,7 +2,8 @@ import { useState } from 'react'
 import type { WorkspaceEntity } from '../types'
 import { entityHash } from '../lib/route'
 import { cardCover, cardIcon, cardImageUrl, cardPhase, cardProgress } from '../lib/card-meta'
-import { categoryIcon } from '../lib/categories'
+import { categoryIcon, categoryLabel } from '../lib/categories'
+import { czechDate, plural } from '../lib/czech'
 import { contentUrl } from '../desktop/client'
 import { EntityStatusButton } from './EntityControls'
 
@@ -37,9 +38,9 @@ export default function MakCard({ entity }: { entity: WorkspaceEntity }) {
       <div className="card-top">
         <span className="chip">
           <span aria-hidden="true">{categoryIcon(entity.category)}</span>
-          {entity.category || 'other'}
+          {categoryLabel(entity.category || 'other')}
         </span>
-        {entity.pinned && <span className="chip chip-pin">pinned</span>}
+        {entity.pinned && <span className="chip chip-pin">připnuté</span>}
       </div>
 
       <div className="card-project-title">
@@ -65,11 +66,11 @@ export default function MakCard({ entity }: { entity: WorkspaceEntity }) {
               <div
                 className="card-progress-bar"
                 role="progressbar"
-                aria-label="Progress"
+                aria-label="Postup"
                 aria-valuemin={0}
                 aria-valuemax={progress.total}
                 aria-valuenow={progress.done}
-                aria-valuetext={`${progress.done} of ${progress.total}${progress.label ? ` ${progress.label}` : ''}`}
+                aria-valuetext={`${progress.done} z ${progress.total}${progress.label ? ` ${progress.label}` : ''}`}
               >
                 <span style={{ width: `${progress.percent}%` }} />
               </div>
@@ -80,12 +81,12 @@ export default function MakCard({ entity }: { entity: WorkspaceEntity }) {
 
       <div className="card-foot">
         <span>
-          {steps} step{steps === 1 ? '' : 's'}
+          {steps} {plural(steps, 'záložka', 'záložky', 'záložek')}
         </span>
         <span>·</span>
-        <span>{entity.updated ?? entity.created}</span>
+        <span>{czechDate(entity.updated ?? entity.created)}</span>
         <span className="card-open" aria-hidden="true">
-          open →
+          otevřít →
         </span>
       </div>
     </a>

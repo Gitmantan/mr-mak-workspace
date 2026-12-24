@@ -2,8 +2,9 @@
 export const CARD_FORMAT = 'mrmak-card';
 export const CARD_VERSION = 1;
 export const CARD_MAX_BYTES = 1024 * 1024;
-export const CARD_MAX_ITEMS = 200;
+export const CARD_MAX_ITEMS = 1000;
 export const cardTemplates = ['gallery', 'research'];
+export const boardImageKinds = ['design', 'reference', 'game'];
 export const cardStatuses = ['idea', 'in-progress', 'review', 'done'];
 const fail = message => { throw Object.assign(new Error(message), { status: 400 }); };
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -25,17 +26,31 @@ export function cardSourceUrl(value) {
   } catch { /* Incomplete source URLs are normal in a live draft. */ }
   return undefined;
 }
+// Pictures of one character, location or asset: how each was made stays with it.
+function validateImages(images, draft) {
+  if (!Array.isArray(images) || images.length > 300) fail('One entry can hold up to 300 images.');
+  const ids = new Set();
+  for (const image of images) {
+    keys(image, ['id', 'image', 'kind', 'title', 'note', 'prompt', 'tool', 'url'], 'An image');
+    if (typeof image.id !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(image.id) || ids.has(image.id)) fail('Every image needs a unique ID.');
+    ids.add(image.id);
+    if (!localCardPath(image.image) || !/\.(png|jpe?g|gif|webp)$/i.test(image.image)) fail('Images must be PNG, JPEG, WebP or GIF files inside this card folder.');
+    if (!boardImageKinds.includes(image.kind)) fail('Choose a valid image kind.');
+    text(image.title, 'Image title', 200); text(image.note, 'Image note', 20000); text(image.prompt, 'Prompt', 40000); text(image.tool, 'Tool', 200); text(image.url, 'Source URL', 2000);
+    if (!draft && image.url && !cardSourceUrl(image.url)) fail('Use a complete http:// or https:// source URL without embedded credentials.');
+  }
+}
 function validate(value, draft) {
   keys(value, ['format', 'version', 'template', 'title', 'summary', 'items'], 'This card');
   if (value.format !== CARD_FORMAT || value.version !== CARD_VERSION) fail('This editable card version is not supported. Update Mr. Mak before editing it.');
-  if (!cardTemplates.includes(value.template)) fail('Choose the Gallery or Research template.');
+  if (value.template !== 'board' && !cardTemplates.includes(value.template)) fail('Choose the Gallery or Research template.');
   text(value.title, 'Page title', 200, !draft);
   if (typeof value.title !== 'string') fail('Enter a page title.');
   text(value.summary, 'Introduction', 20000);
   if (!Array.isArray(value.items) || value.items.length > CARD_MAX_ITEMS) fail(`A card can contain up to ${CARD_MAX_ITEMS} entries.`);
   const ids = new Set();
   for (const item of value.items) {
-    keys(item, ['id', 'title', 'body', 'image', 'alt', 'prompt', 'url', 'linkLabel', 'status'], 'An entry');
+    keys(item, ['id', 'title', 'body', 'image', 'alt', 'prompt', 'url', 'linkLabel', 'status', ...(value.template === 'board' ? ['images'] : [])], 'An entry');
     if (typeof item.id !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(item.id) || ids.has(item.id)) fail('Every entry needs a unique ID using letters, numbers, hyphens or underscores.');
     ids.add(item.id);
     text(item.title, 'Entry title', 200, !draft);
@@ -47,6 +62,7 @@ function validate(value, draft) {
       text(item.url, 'Source URL', 2000);
       if (!draft && !cardSourceUrl(item.url)) fail('Use a complete http:// or https:// source URL without embedded credentials.');
     }
+    if (item.images !== undefined) validateImages(item.images, draft);
     if (item.status !== undefined && !cardStatuses.includes(item.status)) fail('Choose a valid entry status.');
   }
   return value;
@@ -54,4 +70,4 @@ function validate(value, draft) {
 export const validateCard = value => validate(value, false);
 // Keep incomplete form input recoverable. Only validateCard may authorize a save.
 export const validateCardDraft = value => validate(value, true);
-export const cardText = document => [document.title, document.summary, ...document.items.flatMap(item => [item.title, item.body, item.prompt, item.url, item.status])].filter(Boolean).join('\n\n');
+export const cardText = document => [document.title, document.summary, ...document.items.flatMap(item => [item.title, item.body, item.prompt, item.url, item.status, ...(item.images || []).flatMap(image => [image.title, image.note, image.prompt, image.tool])])].filter(Boolean).join('\n\n');

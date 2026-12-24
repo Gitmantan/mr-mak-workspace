@@ -1,9 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, realpath, writeFile, unlink, rmdir } from 'node:fs/promises';
+import { mkdir, readFile, realpath, writeFile, unlink, rmdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { CARD_FORMAT, CARD_VERSION, CARD_MAX_BYTES, cardTemplates, localCardPath, validateCard } from './card-schema.mjs';
 import { realFile, saveJson, within } from './util.mjs';
 import { localDay } from './workspace.mjs';
+import { PROJECT_SECTIONS, projectSteps, sectionFile } from './project-sections.mjs';
 
 const hash = source => createHash('sha256').update(source).digest('hex');
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
@@ -24,7 +25,7 @@ export class CardDocuments {
     if (!Number.isInteger(step) || step < 0) fail('Choose a card tab.');
     const entity = (await this.workspace.registry()).entities.find(item => item.id === id);
     const selected = entity?.steps?.[step];
-    if (!entity || selected?.viewer !== 'card' || !localCardPath(entity.folder) || !localCardPath(selected.path) || !selected.path.endsWith('.card.json')) fail('This tab is not an editable card.', 404);
+    if (!entity || !['card', 'board'].includes(selected?.viewer) || !localCardPath(entity.folder) || !localCardPath(selected.path) || !selected.path.endsWith('.card.json')) fail('This tab is not an editable card.', 404);
     const workspaceRoot = await realpath(path.join(this.repo, 'workspace'));
     const { file: folder, info: folderInfo } = await realFile(workspaceRoot, entity.folder);
     if (!folderInfo.isDirectory()) fail('Card folder not found.', 404);
@@ -92,6 +93,7 @@ export class CardDocuments {
   create(options) {
     if (!options || typeof options !== 'object' || Array.isArray(options) || Object.keys(options).some(key => !['title', 'template'].includes(key))) fail('Enter a title and choose Gallery or Research.');
     const { title, template } = options;
+    if (template === 'project') return this.createProject(title);
     if (typeof title !== 'string' || !title.trim() || title.length > 200 || /[\x00-\x1f]/.test(title) || !cardTemplates.includes(template)) fail('Enter a title and choose Gallery or Research.');
     return this.write(async () => {
       const document = { format: CARD_FORMAT, version: CARD_VERSION, template, title: title.trim(), summary: '', items: [] };
@@ -106,6 +108,24 @@ export class CardDocuments {
       catch (error) { await unlink(file).catch(() => {}); await rmdir(directory).catch(() => {}); throw error; }
       this.workspace.changed();
       return { entity, document, revision: hash(sourceOf(document)) };
+    });
+  }
+  createProject(title, description = '') {
+    if (typeof title !== 'string' || !title.trim() || title.length > 200 || /[\x00-\x1f]/.test(title) || typeof description !== 'string' || description.length > 1000) fail('Zadej název projektu.');
+    title = title.trim();
+    return this.write(async () => {
+      const slug = title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'projekt';
+      const taken = (await this.workspace.registry()).entities.some(item => item.id === slug);
+      const id = taken ? `${slug}-${randomUUID().slice(0, 8)}` : slug, folder = `${localDay()}_${id}`;
+      const directory = path.join(await realpath(path.join(this.repo, 'workspace')), folder);
+      const entity = { id, title, description, type: 'group', category: 'game', created: localDay(), updated: localDay(), folder, steps: projectSteps(), defaultStep: 0, status: 'active', pinned: true };
+      await mkdir(directory);
+      try {
+        for (const section of PROJECT_SECTIONS) await writeFile(path.join(directory, sectionFile(section.key)), sourceOf({ format: CARD_FORMAT, version: CARD_VERSION, template: section.template, title: section.name, summary: '', items: [] }), { flag: 'wx' });
+        await this.registryChange(registry => { registry.entities.push(entity); });
+      } catch (error) { await rm(directory, { recursive: true, force: true }); throw error; }
+      this.workspace.changed();
+      return { entity };
     });
   }
   async image(id, step, request, name) {

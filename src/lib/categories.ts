@@ -10,3 +10,6 @@ export const CATEGORY_ICONS: Record<string, string> = {
 export function categoryIcon(category: string): string {
   return CATEGORY_ICONS[category] ?? '\u{1F4C1}'
 }
+
+const CATEGORY_LABELS: Record<string, string> = { game: 'Hry', project: 'Projekty', research: 'Poznámky', 'image-gen': 'Obrázky', dev: 'Vývoj', tools: 'Nástroje', analytics: 'Přehledy', 'lead-magnet': 'Ostatní', other: 'Ostatní' }
+export const categoryLabel = (category: string): string => CATEGORY_LABELS[category] ?? category.replace(/-/g, ' ')

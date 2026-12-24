@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mergeRecords, RecordsSync } from '../records-sync.mjs';
+
+const card = items => ({ format: 'mrmak-card', version: 1, template: 'board', title: 'Assety', items });
+test('records merge by entry and keep both sides', () => {
+  const base = card([{ id: 'a', title: 'A', body: 'x' }, { id: 'b', title: 'B' }, { id: 'c', title: 'C' }]);
+  const ours = card([{ id: 'a', title: 'A2', body: 'x' }, { id: 'b', title: 'B' }, { id: 'o', title: 'O' }]);
+  const theirs = card([{ id: 'n', title: 'N' }, { id: 'a', title: 'A', body: 'y' }, { id: 'c', title: 'C' }, { id: 't', title: 'T' }]);
+  const merged = mergeRecords(base, ours, theirs);
+  assert.deepEqual(merged.items.map(item => item.id), ['n', 'a', 'o', 't']);
+  assert.deepEqual(merged.items[1], { id: 'a', title: 'A2', body: 'y' });
+  assert.equal(mergeRecords({ t: 1 }, { t: 2 }, { t: 3 }).t, 2);
+});
+test('two folders exchange changes, even to the same card', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'mrmak-sync-')); t.after(() => rm(root, { recursive: true, force: true }));
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: 'pipe' });
+  git(root, 'init', '-q', '--bare', '-b', 'main', 'remote.git');
+  const file = name => path.join(root, name, 'workspace', 'assety.card.json');
+  const put = (name, items) => writeFile(file(name), JSON.stringify(card(items), null, 2) + '\n');
+  const items = async name => JSON.parse(await readFile(file(name), 'utf8')).items.map(item => item.id);
+  const setup = name => { git(path.join(root, name), 'config', 'user.name', 't'); git(path.join(root, name), 'config', 'user.email', 't@example.com'); };
+  await mkdir(path.join(root, 'one', 'workspace'), { recursive: true }); git(root, 'init', '-q', '-b', 'main', 'one'); setup('one');
+  await writeFile(path.join(root, 'one', '.gitignore'), '.mrmak/\n'); await put('one', []);
+  assert.deepEqual(await new RecordsSync(path.join(root, 'one')).sync(), { enabled: false });
+  git(path.join(root, 'one'), 'remote', 'add', 'origin', path.join(root, 'remote.git'));
+  let changes = 0; const one = new RecordsSync(path.join(root, 'one'), { changed: () => changes++ });
+  assert.equal((await one.sync()).ok, true);
+  git(root, 'clone', '-q', 'remote.git', 'two'); setup('two'); const two = new RecordsSync(path.join(root, 'two'));
+  await put('one', [{ id: 'z-pocitace', title: 'P' }]); await put('two', [{ id: 'z-cloudu', title: 'C' }]);
+  assert.equal((await two.sync()).ok, true); assert.equal((await one.sync()).ok, true); assert.equal((await two.sync()).ok, true);
+  assert.deepEqual((await items('one')).sort(), ['z-cloudu', 'z-pocitace']); assert.deepEqual(await items('two'), await items('one')); assert.equal(changes, 1);
+  git(path.join(root, 'one'), 'remote', 'set-url', 'origin', path.join(root, 'missing.git'));
+  await put('one', [{ id: 'dal', title: 'D' }]);
+  assert.equal((await one.sync()).ok, false); assert.deepEqual(await items('one'), ['dal']);
+});
