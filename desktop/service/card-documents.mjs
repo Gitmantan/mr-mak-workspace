@@ -25,7 +25,7 @@ export class CardDocuments {
     if (!Number.isInteger(step) || step < 0) fail('Choose a card tab.');
     const entity = (await this.workspace.registry()).entities.find(item => item.id === id);
     const selected = entity?.steps?.[step];
-    if (!entity || !['card', 'board'].includes(selected?.viewer) || !localCardPath(entity.folder) || !localCardPath(selected.path) || !selected.path.endsWith('.card.json')) fail('This tab is not an editable card.', 404);
+    if (!entity || !['card', 'board', 'notes'].includes(selected?.viewer) || !localCardPath(entity.folder) || !localCardPath(selected.path) || !selected.path.endsWith('.card.json')) fail('This tab is not an editable card.', 404);
     const workspaceRoot = await realpath(path.join(this.repo, 'workspace'));
     const { file: folder, info: folderInfo } = await realFile(workspaceRoot, entity.folder);
     if (!folderInfo.isDirectory()) fail('Card folder not found.', 404);

@@ -50,13 +50,13 @@ function validate(value, draft) {
   if (!Array.isArray(value.items) || value.items.length > CARD_MAX_ITEMS) fail(`A card can contain up to ${CARD_MAX_ITEMS} entries.`);
   const ids = new Set();
   for (const item of value.items) {
-    keys(item, ['id', 'title', 'body', 'image', 'alt', 'prompt', 'url', 'linkLabel', 'status', ...(value.template === 'board' ? ['images'] : [])], 'An entry');
+    keys(item, ['id', 'title', 'body', 'image', 'alt', 'prompt', 'url', 'linkLabel', 'status', ...(value.template === 'board' ? ['images', 'license'] : [])], 'An entry');
     if (typeof item.id !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(item.id) || ids.has(item.id)) fail('Every entry needs a unique ID using letters, numbers, hyphens or underscores.');
     ids.add(item.id);
     text(item.title, 'Entry title', 200, !draft);
     if (typeof item.title !== 'string') fail('Enter an entry title.');
     text(item.body, 'Entry notes', 40000); text(item.prompt, 'Prompt', 40000);
-    text(item.alt, 'Image description', 500); text(item.linkLabel, 'Link label', 120);
+    text(item.alt, 'Image description', 500); text(item.linkLabel, 'Link label', 120); text(item.license, 'Licence', 20000);
     if (item.image !== undefined && item.image !== '' && (!localCardPath(item.image) || !/\.(png|jpe?g|gif|webp)$/i.test(item.image))) fail('Images must be PNG, JPEG, WebP or GIF files inside this card folder.');
     if (item.url !== undefined && item.url !== '') {
       text(item.url, 'Source URL', 2000);
@@ -70,4 +70,4 @@ function validate(value, draft) {
 export const validateCard = value => validate(value, false);
 // Keep incomplete form input recoverable. Only validateCard may authorize a save.
 export const validateCardDraft = value => validate(value, true);
-export const cardText = document => [document.title, document.summary, ...document.items.flatMap(item => [item.title, item.body, item.prompt, item.url, item.status, ...(item.images || []).flatMap(image => [image.title, image.note, image.prompt, image.tool])])].filter(Boolean).join('\n\n');
+export const cardText = document => [document.title, document.summary, ...document.items.flatMap(item => [item.title, item.body, item.prompt, item.url, item.license, item.status, ...(item.images || []).flatMap(image => [image.title, image.note, image.prompt, image.tool])])].filter(Boolean).join('\n\n');

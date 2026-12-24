@@ -18,7 +18,7 @@ async function fixture(t) {
 test('a project gets its boards and they keep pictures with prompts', async t => {
   const workspace = new Workspace(await fixture(t)), cards = new CardDocuments(workspace);
   const { entity } = await cards.create({ title: 'Příliš žluťoučká hra', template: 'project' });
-  assert.equal(entity.id, 'prilis-zlutoucka-hra'); assert.ok(isProject(entity)); assert.equal(entity.steps.length, 4);
+  assert.equal(entity.id, 'prilis-zlutoucka-hra'); assert.ok(isProject(entity)); assert.equal(entity.steps.length, 7);
   const step = sectionStep(entity, 'postavy'), { document, revision } = await cards.read(entity.id, step);
   document.items.push({ id: 'a', title: 'Hrdina', image: 'media/a.webp', images: [{ id: 'i', image: 'media/a.webp', kind: 'design', prompt: 'Zadání', tool: 'GPT Image' }] });
   await cards.save(entity.id, step, { document, revision });
@@ -28,6 +28,14 @@ test('a project gets its boards and they keep pictures with prompts', async t =>
     assert.throws(() => cards.save(entity.id, step, latest));
   }
   assert.notEqual((await cards.createProject('Příliš žluťoučká hra')).entity.id, entity.id);
+});
+test('sources keep their licence and only complete links', async t => {
+  const workspace = new Workspace(await fixture(t)), cards = new CardDocuments(workspace);
+  const { entity } = await cards.createProject('Hra'), step = sectionStep(entity, 'zdroje'), { document, revision } = await cards.read(entity.id, step);
+  document.items.push({ id: 'a', title: 'Mapa', body: 'Ulice', license: 'ODbL', url: 'https://example.org/' });
+  await cards.save(entity.id, step, { document, revision });
+  const saved = await cards.read(entity.id, step); assert.equal(saved.document.items[0].license, 'ODbL');
+  saved.document.items[0].url = 'javascript:alert(1)'; assert.throws(() => cards.save(entity.id, step, saved));
 });
 test('a named records folder is used, and a missing one is never replaced by the program folder', async t => {
   const program = await fixture(t), records = await fixture(t), setting = path.join(program, '.mrmak', 'records-folder.txt');

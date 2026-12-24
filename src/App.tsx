@@ -14,6 +14,7 @@ import { contentUrl, isDesktop } from './desktop/client'
 const Compare3D = lazy(() => import('./components/Compare3D'))
 const ReportViewer = lazy(() => import('./components/ReportViewer'))
 const ProjectBoard = lazy(() => import('./components/ProjectBoard'))
+const ProjectNotes = lazy(() => import('./components/ProjectNotes'))
 const EditableCard = lazy(() => import('./components/EditableCard'))
 
 // Freshly-touched work always burns at the top: sort by `updated` (falls back
@@ -163,13 +164,15 @@ export default function App() {
           onHome={goHome}
           // A compare3d step's "report" is a JSON manifest — opening it raw in a
           // tab helps nobody, so the external link is hidden for those.
-          reportUrl={step?.viewer === 'compare3d' || step?.viewer === 'card' || step?.viewer === 'board' ? null : reportUrl}
+          reportUrl={step?.viewer === 'compare3d' || step?.viewer === 'card' || step?.viewer === 'board' || step?.viewer === 'notes' ? null : reportUrl}
         />
 
         <div className="content">
           <ReportBoundary key={reportUrl || 'home'} onHome={goHome}>
           {entity && step?.viewer === 'board' ? (
             <Suspense fallback={<div className="report-loading">Otevírám…</div>}><ProjectBoard key={`${entity.id}/${stepIndex}`} entity={entity} stepIndex={stepIndex} /></Suspense>
+          ) : entity && step?.viewer === 'notes' ? (
+            <Suspense fallback={<div className="report-loading">Otevírám…</div>}><ProjectNotes key={`${entity.id}/${stepIndex}`} entity={entity} stepIndex={stepIndex} /></Suspense>
           ) : entity && reportUrl && step?.viewer === 'card' ? (
             <Suspense fallback={<div className="report-loading">Otevírám…</div>}><EditableCard key={`${entity.id}:${stepIndex}`} url={reportUrl} entityId={entity.id} step={stepIndex} /></Suspense>
           ) : entity && reportUrl && step?.viewer === 'compare3d' ? (

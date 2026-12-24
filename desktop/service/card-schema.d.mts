@@ -7,7 +7,7 @@ export interface BoardImage {
 }
 export interface CardItem {
   id: string; title: string; body?: string; image?: string; alt?: string;
-  prompt?: string; url?: string; linkLabel?: string; status?: CardStatus; images?: BoardImage[];
+  prompt?: string; url?: string; linkLabel?: string; status?: CardStatus; images?: BoardImage[]; license?: string;
 }
 export interface CardDocument {
   format: 'mrmak-card'; version: 1; template: CardTemplate | 'board';

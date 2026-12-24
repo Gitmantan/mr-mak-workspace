@@ -1,32 +1,22 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import type { WorkspaceEntity } from '../types'
-import { cardSourceUrl, type BoardImage, type BoardImageKind, type CardDocument, type CardItem } from '../../desktop/service/card-schema.mjs'
+import { cardSourceUrl, type BoardImage, type BoardImageKind, type CardItem } from '../../desktop/service/card-schema.mjs'
 import { sectionOf } from '../../desktop/service/project-sections.mjs'
-import { api, contentUrl, isDesktop, onServiceEvent, uploadCardImage } from '../desktop/client'
+import { isDesktop, uploadCardImage } from '../desktop/client'
+import { errorText, newId, useBoard } from '../lib/board'
 import { entityHash } from '../lib/route'
+import Field from './BoardField'
 import { MarkdownView } from './MarkdownDocument'
 import { ZoomImage } from './ImagePreview'
 
-interface Snapshot { document: CardDocument; revision: string }
 const KINDS: { kind: BoardImageKind; name: string; hint: string }[] = [
   { kind: 'design', name: 'Návrhy', hint: 'Obrázky, které jsi vytvořil, i s promptem.' },
   { kind: 'reference', name: 'Reference', hint: 'Předlohy a fotky, ze kterých se vychází.' },
   { kind: 'game', name: 'Ve hře', hint: 'Jak to teď vypadá ve hře.' },
 ]
-const message = (error: unknown) => error instanceof Error ? error.message : String(error)
-const newId = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}-${crypto.randomUUID().slice(0, 8)}` }
 const openedId = () => decodeURIComponent(window.location.hash.split('/')[3] || '') || null
 const coverOf = (item: CardItem) => item.image || item.images?.[0]?.image
 const plain = (text = '') => text.replace(/[*_`#>]/g, '').split('\n').find(line => line.trim()) || ''
-
-/** Saves when you leave the field, so nothing has to be confirmed. */
-function Field({ label, value = '', rows, placeholder, onSave }: { label: string; value?: string; rows?: number; placeholder?: string; onSave: (value: string) => void }) {
-  const [text, setText] = useState(value)
-  const commit = () => { if (text !== value) onSave(text) }
-  return <label className="pb-field">{label}{rows
-    ? <textarea rows={rows} value={text} placeholder={placeholder} maxLength={20000} onChange={event => setText(event.target.value)} onBlur={commit} />
-    : <input value={text} placeholder={placeholder} maxLength={200} onChange={event => setText(event.target.value)} onBlur={commit} />}</label>
-}
 
 function Tile({ image, base, chosen, editing, onEdit, onChange, onChoose, onRemove }: { image: BoardImage; base: string; chosen: boolean; editing: boolean; onEdit: (open: boolean) => void; onChange: (patch: Partial<BoardImage>) => void; onChoose: () => void; onRemove: () => void }) {
   const [copied, setCopied] = useState(false)
@@ -60,60 +50,20 @@ function Tile({ image, base, chosen, editing, onEdit, onChange, onChoose, onRemo
 }
 
 export default function ProjectBoard({ entity, stepIndex }: { entity: WorkspaceEntity; stepIndex: number }) {
-  const step = entity.steps[stepIndex], section = sectionOf(step)
-  const [card, setCard] = useState<CardDocument | null>(null)
+  const section = sectionOf(entity.steps[stepIndex])
+  const { card, base, error, setError, status, setStatus, change, patchItem } = useBoard(entity, stepIndex)
   const [opened, setOpened] = useState(openedId)
-  const [error, setError] = useState('')
-  const [status, setStatus] = useState('')
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
   const [editing, setEditing] = useState<string | null>(null)
   const [writing, setWriting] = useState(false)
   const [asking, setAsking] = useState(false)
   const [over, setOver] = useState<BoardImageKind | null>(null)
-  const queue = useRef<Promise<unknown>>(Promise.resolve())
-  const route = `/workspace/cards/${encodeURIComponent(entity.id)}/${stepIndex}`
-  const file = contentUrl(`/workspace/${entity.folder}/${step.path}`)
-  const base = new URL('.', new URL(file, window.location.href)).href
-
-  const folder = entity.folder, path = step.path
-  const load = useCallback(async () => {
-    if (isDesktop) return (await api<Snapshot>(route)).document
-    const response = await fetch(contentUrl(`/workspace/${folder}/${path}`), { cache: 'no-store' })
-    if (!response.ok) throw new Error(`Stránku se nepodařilo načíst (${response.status}).`)
-    return await response.json() as CardDocument
-  }, [route, folder, path])
   useEffect(() => {
-    let current = true
-    const refresh = () => { load().then(value => { if (current) setCard(value) }, reason => { if (current) setError(message(reason)) }) }
     const navigate = () => { setOpened(openedId()); setEditing(null); setWriting(false); setAsking(false) }
-    refresh()
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') refresh() }, 10000)
-    window.addEventListener('focus', refresh); window.addEventListener('hashchange', navigate)
-    const off = onServiceEvent(event => { if (event.type === 'workspace-changed') refresh() })
-    return () => { current = false; clearInterval(timer); window.removeEventListener('focus', refresh); window.removeEventListener('hashchange', navigate); off() }
-  }, [load])
-
-  // Changes run one after another, each on the latest saved version, so a note
-  // Claude writes at the same moment is kept.
-  const change = useCallback((update: (items: CardItem[]) => CardItem[], done = 'Uloženo') => {
-    const run = async () => {
-      setError(''); setStatus('Ukládám…')
-      try {
-        for (let attempt = 0; ; attempt++) {
-          const latest = await api<Snapshot>(route)
-          const document = { ...latest.document, items: update(latest.document.items) }
-          try { await api(route, { document, revision: latest.revision }, 'PUT'); setCard(document); break }
-          catch (reason) { if (attempt === 3 || !/changed on disk/.test(message(reason))) throw reason }
-        }
-        setStatus(done); return true
-      } catch (reason) { setStatus(''); setError(message(reason)); return false }
-    }
-    const result = queue.current.then(run)
-    queue.current = result
-    return result
-  }, [route])
-  const patchItem = useCallback((id: string, update: (item: CardItem) => CardItem, done?: string) => change(items => items.map(item => item.id === id ? update(item) : item), done), [change])
+    window.addEventListener('hashchange', navigate)
+    return () => window.removeEventListener('hashchange', navigate)
+  }, [])
   const patchImage = (id: string, imageId: string, patch: Partial<BoardImage>) => patchItem(id, item => ({ ...item, images: item.images?.map(image => image.id === imageId ? { ...image, ...patch } : image) }))
 
   const upload = useCallback(async (id: string, kind: BoardImageKind, files: File[]) => {
@@ -125,10 +75,10 @@ export default function ProjectBoard({ entity, stepIndex }: { entity: WorkspaceE
         setStatus(`Přidávám obrázek ${index + 1} z ${pictures.length}…`)
         added.push({ id: newId(), kind, image: (await uploadCardImage(entity.id, stepIndex, picture)).image })
       }
-    } catch (reason) { setStatus(''); setError(message(reason)) }
+    } catch (reason) { setStatus(''); setError(errorText(reason)) }
     if (!added.length) return
     if (await patchItem(id, item => ({ ...item, image: item.image || added[0].image, images: [...(item.images || []), ...added] }), 'Obrázek je přidaný') && added.length === 1) setEditing(added[0].id)
-  }, [entity.id, stepIndex, patchItem])
+  }, [entity.id, stepIndex, patchItem, setError, setStatus])
   useEffect(() => {
     if (!opened || !isDesktop) return
     const paste = (event: ClipboardEvent) => { const files = [...(event.clipboardData?.files || [])]; if (files.some(entry => entry.type.startsWith('image/'))) { event.preventDefault(); void upload(opened, 'design', files) } }
